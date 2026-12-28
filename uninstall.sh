@@ -37,11 +37,12 @@ rmdir "$HOME/.config/hypr/omarchy-dots/apps" "$HOME/.config/hypr/omarchy-dots" 2
 
 theme=$(cat "$state/theme" 2>/dev/null || true)
 [[ $theme ]] && { omarchy-theme-set "$theme" || echo "! Couldn't set the $theme theme again." >&2; }
+if [[ -s $state/dropped ]]; then omarchy-pkg-add $(<"$state/dropped") || echo "! Couldn't install $(<"$state/dropped") again." >&2; fi
 if [[ -s $state/packages ]]; then
   echo "Packages stay installed. To remove the ones install.sh added:"
   echo "  sudo pacman -Rns $(sort -u "$state/packages" | paste -sd' ')"
 fi
-for f in touched backup theme packages; do [[ ! -e $state/$f ]] || mv "$state/$f" "$old/"; done
+for f in touched backup theme packages dropped; do [[ ! -e $state/$f ]] || mv "$state/$f" "$old/"; done
 
 if [[ ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hyprctl reload >/dev/null || true

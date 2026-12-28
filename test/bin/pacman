@@ -1,4 +1,4 @@
 #!/bin/sh
-# Nothing is installed, except Omarchy itself.
-case "$*" in *omarchy*) exec /usr/bin/pacman "$@";; esac
+# Nothing is installed, except Omarchy itself and its title bars.
+case "$*" in *titlebars*) exit 0;; *omarchy*) exec /usr/bin/pacman "$@";; esac
 exit 1

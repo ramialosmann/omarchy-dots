@@ -3,7 +3,7 @@
 local dir = os.getenv("HOME") .. "/.config/hypr/omarchy-dots/"
 
 for _, name in ipairs({
-  "look", "keys", "console", "workspaces", "bar", "switcher", "widgets", "nvim-ask",
+  "look", "titlebars", "focus", "input", "keyboard", "gestures", "keys", "console", "workspaces", "bar", "switcher", "widgets", "nvim-ask",
   "apps/chrome", "apps/claude", "apps/herdr", "apps/localsend", "apps/obsidian",
   "apps/rencal", "apps/spotifast", "apps/telegram", "apps/tuxedo",
 }) do

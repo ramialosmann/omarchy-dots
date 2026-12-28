@@ -1,0 +1,4 @@
+#!/bin/sh
+# Pretends to build.
+[ "$1" = add ] || exit 0
+d=/var/cache/hyprpm/$USER/hyprland-plugins; mkdir -p $d; touch $d/hyprbars.so $d/hyprfocus.so

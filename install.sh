@@ -104,6 +104,20 @@ gum style --bold "Nothing changes until the last question."
 
 ask "Look: tight gaps, soft corners, blur and slide animations?" && look=1 || look=
 ask "Keybindings: workspace scrolling, screenshots and copy in Claude Code?" && keys=1 || keys=
+ask "Input: natural touchpad scrolling, two-finger right click, fast key repeat and Num Lock on?" && input=1 || input=
+layouts=$(gum input --header "Keyboard layouts, switched with Alt+Shift (empty keeps yours)" --placeholder "us,ara")
+layouts=${layouts// /}
+if [[ $layouts ]]; then
+  variants=
+  for l in ${layouts//,/ }; do
+    [[ $l =~ ^[a-z]+$ && -f /usr/share/X11/xkb/symbols/$l ]] || die "'$l' is not a keyboard layout. They are listed in /usr/share/X11/xkb/symbols."
+    [[ $l == ara ]] && variants+=qwerty,   # Arabic letters where a QWERTY keyboard has their sounds
+    [[ $l == ara ]] || variants+=,
+  done
+fi
+ask "Gestures: three fingers move between workspaces, four carry the window along?" && gestures=1 || gestures=
+ask "Title bars: Mac style, on every window? Built on this computer, and replaces Omarchy's title bars" && titlebars=1 || titlebars=
+ask "Focus flash: a window lights up when the keyboard moves to it? Also built on this computer" && focus=1 || focus=
 
 monitors=$(hyprctl monitors -j 2>/dev/null | jq -r 'sort_by(.x)[].name') || monitors=
 ranges=
@@ -128,9 +142,7 @@ ask "Dock: my dock and launcher? They are one plugin. (No keeps Omarchy's)" && d
 ask "Lock screen: clock top left, music and a small password field?" && lock=1 || lock=
 ask "Window switcher: Alt+Tab with a row of large icons?" && switcher=1 || switcher=
 
-options=("Herdr Theme" "AI Usage" "Ask Neovim")
-[[ $bar ]] || options+=("Omablink" "Tetris")   # bar widgets, which the island bar doesn't show
-plugins=$(pick "*" "Other plugins" "${options[@]}")
+plugins=$(pick "*" "Other plugins" "Herdr Theme" "AI Usage" "Ask Neovim")
 
 cards=$(pick "Analog clock,Weather,Calendar,Batteries,Gallery,Timer,Now playing" "Desktop widgets. Todo, Mail and LocalSend come with their apps" \
   "Analog clock" "Digital clock" "Weather" "Calendar" "Batteries" "Gallery" "Timer" "Now playing" "Sun" "Claude usage")
@@ -165,7 +177,7 @@ ask "Install all this now?" || { echo "Nothing changed."; exit 0; }
 run mkdir -p "$state"
 need=()
 [[ $bar || $lock ]] && need+=(inter-font)
-[[ $bar ]] && need+=(ttf-material-symbols-variable sound-theme-freedesktop)
+[[ $bar ]] && need+=(ttf-material-symbols-variable sound-theme-freedesktop ffmpeg)
 [[ $cards ]] && need+=(python-pillow)
 [[ $cards ]] && ! command -v npm >/dev/null && need+=(nodejs npm)
 if (( ${#need[@]} )); then packages add "${need[@]}" || die "Couldn't install: ${need[*]}"; fi
@@ -210,7 +222,7 @@ has "$apps" "renCal (calendar, AUR)" && app "renCal (calendar, AUR)" rencal renc
 # ---- plugins
 
 entry() { entries=$(jq -c --argjson e "$1" '. + [$e]' <<<"$entries"); }   # a plugins[] entry for shell.json
-spaces=null widgets='[]' replaced='{}'
+spaces=null replaced='{}'
 replaces() { replaced=$(jq -c --arg id "$1" --arg stock "$2" '.[$id] = $stock' <<<"$replaced"); }
 
 if [[ $bar ]]; then
@@ -219,10 +231,18 @@ if [[ $bar ]]; then
   plugin tornikegomareli.spaces https://github.com/tornikegomareli/omarchy-spaces.git
   patched tornikegomareli.spaces 03dca22bd304e5aca147942849f320e865d8e0cb
   for f in "$here"/sounds/*.wav; do put "$f" "$omarchy/sounds/${f##*/}"; done
-  # Stock sounds for the rest. pw-play goes by content, so an .oga under a .wav name plays.
-  for f in ask:window-question battery:dialog-warning done:complete notify:message-new-instant; do
-    [[ -e $omarchy/sounds/${f%:*}.wav ]] || put "$(realpath -m "/usr/share/sounds/freedesktop/stereo/${f#*:}.oga")" "$omarchy/sounds/${f%:*}.wav"
-  done
+  # The rest have no open licence, so they come from their own pages. A stock sound stands in for one that doesn't.
+  while read -r name id stock; do
+    out=$omarchy/sounds/$name.wav
+    [[ -e $out ]] && continue
+    save "$out"; run mkdir -p "$omarchy/sounds"
+    run "$here/sounds/from-zedge.sh" "$id" "$out" </dev/null && continue
+    warn "Couldn't fetch the $name sound, so it is a stock one."
+    cp -L "/usr/share/sounds/freedesktop/stereo/$stock.oga" "$out"   # pw-play goes by content, not by name
+  done <<<"ask 121a34a8-ab4c-4d92-98ba-3538e3bd8cfb window-question
+battery 22fb106a-6627-4ce4-a269-80fbbfa16073 dialog-warning
+done d30f1b83-6ec3-48c4-b3fd-c612f41d8935 complete
+notify c486b34a-d39a-433c-bdf2-b1f7ce6484b9 message-new-instant"
   hypr_file bar; sf_pro "$hypr/omarchy-dots/bar.lua"
   # TOML can't be merged with jq, so a shell.toml of your own stays as it is.
   if [[ -e $omarchy/shell.toml ]] && ! cmp -s "$here/shell.toml" "$omarchy/shell.toml"; then warn "You have a shell.toml, so Omarchy's menus keep your colours."
@@ -260,15 +280,6 @@ if has "$plugins" "Ask Neovim"; then
   hypr_file nvim-ask
   entry '{"id":"rami.nvim-ask"}'
 fi
-if has "$plugins" Omablink; then
-  plugin amsi.omablink https://github.com/vyacheslav-voloshyn/omablink.git
-  widgets=$(jq -c '. + ["amsi.omablink"]' <<<"$widgets")
-fi
-if has "$plugins" Tetris; then
-  plugin terminal.tetris https://github.com/Ycaro-Oleg/omarchy-my-tetris.git
-  widgets=$(jq -c '. + ["terminal.tetris"]' <<<"$widgets")
-fi
-
 if [[ $cards ]]; then
   dir=$omarchy/plugins/rami.desktop-widgets
   mine rami.desktop-widgets
@@ -298,19 +309,38 @@ merge='
   | reduce ($replaced | to_entries[]) as $r (.;
       if (.disabledPlugins // []) | index($r.value) then . else .disabledPlugins += [$r.value] | .cloneSourceRestores += [$r.key] end)
   | if $spaces then .bar.id = "rami.menubar" | if in_bar($spaces.id) then . else .bar.layout.left += [$spaces] end else . end
-  | reduce $widgets[] as $w (.; if in_bar($w) then . else .bar.layout.centerEnd = (.bar.layout.centerEnd // []) + [{id: $w}] end)
   | if $dock then .dock = (.dock // {}) + {position: "left", autohide: false, pinned: $pins} else . end'
 save "$omarchy/shell.json"
 if [[ ! $dry ]]; then
   export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
   ( source omarchy-shell-config
     commit "$NORMALIZE | $merge" --slurpfile defaults "$DEFAULTS_FILE" --argjson entries "$entries" --argjson replaced "$replaced" \
-      --argjson spaces "$spaces" --argjson widgets "$widgets" --argjson dock "${dock:-null}" --argjson pins "$pins" )
+      --argjson spaces "$spaces" --argjson dock "${dock:-null}" --argjson pins "$pins" )
 fi
 
 # ---- Hyprland: one line, before Omarchy's toggles so those still win
 
 [[ $look ]] && hypr_file look
+[[ $input ]] && hypr_file input
+[[ $layouts ]] && write "$hypr/omarchy-dots/keyboard.lua" "hl.config({ input = {
+  kb_layout = \"$layouts\", kb_variant = \"${variants%,}\", kb_options = \"omarchy:shift_caps_compose,grp:alt_shift_toggle\",
+} })"
+[[ $gestures ]] && hypr_file gestures
+if [[ $titlebars || $focus ]]; then
+  built=/var/cache/hyprpm/$USER/hyprland-plugins
+  if [[ -f $built/hyprbars.so && -f $built/hyprfocus.so ]] || { packages add hyprpm base-devel && echo "Building the Hyprland plugins. This takes a few minutes and asks for your password." &&
+      run hyprpm update && run hyprpm add https://github.com/hyprwm/hyprland-plugins; }; then
+    [[ $focus ]] && hypr_file focus
+    if [[ $titlebars ]]; then
+      hypr_file titlebars
+      # Both are called hyprbars, and Hyprland can't load two.
+      if pacman -Q omarchy-hyprland-titlebars &>/dev/null; then
+        run omarchy-pkg-drop omarchy-hyprland-titlebars && { [[ $dry ]] || echo omarchy-hyprland-titlebars >"$state/dropped"; } ||
+          warn "Omarchy's title bars are still installed, so mine stay off."
+      fi
+    fi
+  else warn "The Hyprland plugins didn't build, so title bars and focus flash are skipped."; fi
+fi
 if [[ $keys ]]; then hypr_file keys; hypr_file console; fi
 if [[ $ranges ]]; then
   hypr_file workspaces

@@ -19,7 +19,7 @@ for p in "${pids[@]}"; do wait "$p" || fail "couldn't fetch every repo"; done
 
 box() { # home, command...
   local h=$1; shift
-  bwrap --clearenv --ro-bind / / --dev /dev --proc /proc --tmpfs /run --ro-bind-try /run/systemd/resolve /run/systemd/resolve --tmpfs /tmp --tmpfs /home \
+  bwrap --clearenv --ro-bind / / --dev /dev --proc /proc --tmpfs /run --ro-bind-try /run/systemd/resolve /run/systemd/resolve --tmpfs /tmp --tmpfs /var/cache --tmpfs /home \
     --bind "$h" /home/me --ro-bind "$repo" /home/repo --ro-bind "$cache" /home/cache --bind "$cache/npm" /home/npm \
     --setenv npm_config_cache /home/npm --setenv GIT_CONFIG_COUNT 1 --setenv GIT_CONFIG_KEY_0 url.file:///home/cache/.insteadOf --setenv GIT_CONFIG_VALUE_0 https://github.com/ \
     --unshare-pid --die-with-parent \
@@ -34,7 +34,8 @@ fresh() {
 }
 tree() { (cd "$1" && find . -path ./.local/state/omarchy-dots -prune -o \( -type f -o -type l \) ! -name calls ! -path './.npm/*' ! -path './.cache/*' ! -path './.config/nvim/.git/*' -print0 | sort -z | xargs -0 sha256sum); }
 
-all='Workspaces per monitor|Choose a number
+all='Keyboard layouts|us,ara
+Workspaces per monitor|Choose a number
 How many workspaces on eDP-1|5
 How many workspaces on DP-1|10
 Other plugins|Herdr Theme
@@ -49,6 +50,11 @@ for a in Chrome "Claude Desktop" Herdr Neovim Obsidian LocalSend "Telegram Web" 
   "Spotifast (Spotify, AUR)" "renCal (calendar, AUR)"; do all+=$'\n'"Apps|$a"; done
 none='Look|no
 Keybindings|no
+Input|no
+Keyboard layouts|
+Gestures|no
+Title bars|no
+Focus flash|no
 Workspaces|Leave as is
 Bar|no
 Dock|no
@@ -81,6 +87,10 @@ grep -q 'eDP-1", first = 1, count = 5' "$h/.config/hypr/omarchy-dots/workspace-r
 [[ -f $h/.config/nvim/lua/core/keymaps.lua && -f $h/.config/herdr-app/keys.json ]] || fail "app setups"
 grep -q 'iconRow' "$h/.config/omarchy/plugins/io.github.gabrielvincent.switcharoo/Switcher.qml" || fail "patch"
 for s in ask battery done notify lock goal conceded; do [[ -s $h/.config/omarchy/sounds/$s.wav ]] || fail "sound $s"; done
+grep -q 'kb_layout = "us,ara", kb_variant = ",qwerty"' "$h/.config/hypr/omarchy-dots/keyboard.lua" || fail "keyboard layouts"
+[[ -f $h/.config/hypr/omarchy-dots/titlebars.lua && -f $h/.config/hypr/omarchy-dots/focus.lua ]] && grep -q 'pkg-drop omarchy-hyprland-titlebars' "$h/calls" || fail "title bars"
+verdict=$(box "$h" env XDG_RUNTIME_DIR=/run Hyprland --verify-config -c /home/me/.config/hypr/hyprland.lua 2>&1 || true)
+[[ $verdict == *"config ok"* ]] || fail "Hyprland rejects the config: $(tail -5 <<<"$verdict")"
 for p in "$h"/.config/omarchy/plugins/*/; do omarchy-plugin-validate "$p" || fail "manifest $p"; done
 printf '%s\n' '{"id":"x","kind":"clock","w":160,"scale":1,"theme":{"bg":"#101010","fg":"#eeeeee","accent":"#ff8800","urgent":"#ff0000","radius":7},"data":{"h":10,"m":9,"s":0}}' |
   box "$h" sh -c 'mkdir -p /tmp/r; XDG_RUNTIME_DIR=/tmp/r timeout 60 node ~/.config/omarchy/plugins/rami.desktop-widgets/render/renderer.mjs' | grep -q '"image"' || fail "widget renderer"
@@ -90,6 +100,7 @@ installed=$(tree "$h"); echo "// edited" >>"$h/.config/omarchy/plugins/rami.osd/
 
 grep -q edited "$h"/.local/state/omarchy-dots/before-*/.config/omarchy/plugins/rami.osd/Osd.qml || fail "an edit was lost by the second run"
 box "$h" ./uninstall.sh || fail "uninstall"
+grep -q "pkg-add omarchy-hyprland-titlebars" "$h/calls" || fail "Omarchy's title bars are not back"
 [[ $(tree "$h") == "$before" ]] || { diff <(echo "$before") <(tree "$h") | head >&2; fail "uninstall left a difference"; }
 
 wait "$no" || fail "the all-no install"
