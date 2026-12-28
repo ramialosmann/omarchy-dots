@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "skia-canvas": "^4.0.1"
+  }
+}

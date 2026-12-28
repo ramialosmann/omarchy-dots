@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "rami.menubar",
+  "name": "Menu Bar",
+  "version": "0.1.0",
+  "author": "Rami",
+  "license": "MIT",
+  "description": "macOS-style menu bar: menu, active app and workspaces on the left, a compact status cluster and the clock on the right. Hosts the stock widgets, so their panels keep working.",
+  "kinds": ["bar"],
+  "entryPoints": {
+    "bar": "Bar.qml"
+  }
+}

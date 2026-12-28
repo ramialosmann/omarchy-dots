@@ -1,0 +1,21 @@
+diff --git a/Spaces.qml b/Spaces.qml
+index 605fa64..c17102f 100644
+--- a/Spaces.qml
++++ b/Spaces.qml
+@@ -744,8 +744,6 @@ Panel {
+         implicitWidth: root.vertical ? root.pillThickness : content.implicitWidth + pad * 2
+         implicitHeight: root.vertical ? content.implicitHeight + pad * 2 : root.pillThickness
+ 
+-        Behavior on implicitWidth { enabled: root.dur > 0; NumberAnimation { duration: root.dur; easing.type: Easing.OutCubic } }
+-        Behavior on implicitHeight { enabled: root.dur > 0; NumberAnimation { duration: root.dur; easing.type: Easing.OutCubic } }
+ 
+         // Urgent pulse, under the regular fill so the active style still reads.
+         Rectangle {
+@@ -1098,6 +1096,7 @@ Panel {
+   QtObject {
+     id: previewBar
+     readonly property string position: root.bar ? root.bar.position : "top"
++    readonly property int barSize: root.barSize
+     property var activePopout: null
+     function requestPopout(owner) {}
+     function releasePopout(owner) {}

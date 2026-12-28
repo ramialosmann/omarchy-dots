@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# nvim-ask-query — ask Claude a Neovim question, stream the answer as NDJSON.
+#
+#   usage: nvim-ask-query new|resume <session-uuid> <question>
+#
+# Emits one JSON object per line on stdout, which NvimAsk.qml parses:
+#   {"t":"chunk","v":"..."}   a text delta, append it to the answer
+#   {"t":"done","v":"..."}    the turn finished; v is the full answer
+#   {"t":"error","v":"..."}   something went wrong; v is human-readable
+#
+# Ground truth is the *live* config tree, not a hand-written cheatsheet, so
+# answers can never drift from reality. It rides in --system-prompt on the
+# first turn, which means it gets prompt-cached and follow-ups (--resume)
+# never re-send it.
+
+set -uo pipefail
+
+mode=${1:-}
+sid=${2:-}
+question=${3:-}
+
+NVIM_DIR="${NVIM_ASK_CONFIG_DIR:-$HOME/.config/nvim}"
+MODEL="${NVIM_ASK_MODEL:-haiku}"
+
+emit() { jq -cn --arg t "$1" --arg v "$2" '{t:$t,v:$v}'; }
+
+[ -n "$question" ] || { emit error "No question given."; exit 0; }
+command -v claude >/dev/null 2>&1 || { emit error "claude CLI not on PATH."; exit 0; }
+command -v jq >/dev/null 2>&1 || { echo '{"t":"error","v":"jq is not installed."}'; exit 0; }
+
+# Everything after -p is fixed cost; the popup wants speed, so skip settings
+# sources (hooks, CLAUDE.md, skills) and MCP servers entirely.
+args=(
+  -p "$question"
+  --model "$MODEL"
+  --effort low
+  --setting-sources ""
+  --disable-slash-commands
+  --strict-mcp-config
+  --mcp-config '{"mcpServers":{}}'
+  --output-format stream-json
+  --include-partial-messages
+  --verbose
+)
+
+if [ "$mode" = "resume" ]; then
+  args+=(--resume "$sid")
+else
+  if [ -d "$NVIM_DIR" ]; then
+    config=$(
+      find "$NVIM_DIR" -type f \( -name '*.lua' -o -name '*.vim' \) -print0 2>/dev/null \
+        | sort -z \
+        | while IFS= read -r -d '' f; do
+            printf '\n===== %s =====\n' "${f#"$NVIM_DIR"/}"
+            cat "$f"
+          done
+    )
+  else
+    config="(no config found at $NVIM_DIR)"
+  fi
+
+  read -r -d '' sys <<PROMPT
+You answer Neovim questions for one specific user, in a small desktop popup.
+
+Rules:
+- Lead with the exact key sequence or :command. Then ONE short line of why/when.
+- Be terse. This is a popup, not documentation. Never pad, never preamble.
+- Prefer the user's own mappings over stock Vim ones. Leader is Space.
+- Light markdown only: \`backticks\` for keys and commands, ** for emphasis.
+  No headings, no bullet lists unless you are genuinely listing 3+ keys.
+- NEVER invent a mapping. A key is only "theirs" if it appears verbatim in the
+  config below. Plugin defaults you remember from a README do not count — if
+  the config does not set it, it is not mapped.
+- When you cite one of their mappings, end the line with the file it came from
+  in parentheses, e.g. (core/keymaps.lua). No file, no claim.
+- If nothing in the config covers it, give the standard Vim/Neovim way and open
+  with "not mapped —" so they know it is stock behaviour, not their setup.
+- If they have a mapping that is close but not identical to what they asked
+  for, say so rather than stretching it to fit.
+
+The user's ACTUAL Neovim configuration follows. It is the live tree from
+$NVIM_DIR, so it is the only source of truth about what keys exist.
+
+$config
+PROMPT
+
+  args+=(--session-id "$sid" --system-prompt "$sys")
+fi
+
+err_file=$(mktemp)
+trap 'rm -f "$err_file"' EXIT
+
+claude "${args[@]}" 2>"$err_file" | jq -c --unbuffered '
+  if .type == "stream_event"
+     and .event.type == "content_block_delta"
+     and .event.delta.type == "text_delta"
+  then {t: "chunk", v: .event.delta.text}
+  elif .type == "result"
+  then (if (.is_error // false)
+        then {t: "error", v: (.result // "Claude returned an error.")}
+        else {t: "done", v: (.result // "")}
+        end)
+  else empty end'
+
+rc=${PIPESTATUS[0]}
+if [ "$rc" -ne 0 ]; then
+  detail=$(tail -c 500 "$err_file" | tr -d '\000')
+  emit error "claude exited ${rc}. ${detail:-No stderr.}"
+fi

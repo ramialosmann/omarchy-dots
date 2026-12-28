@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "rami.nvim-ask",
+  "name": "Ask nvim",
+  "version": "2.0.0",
+  "author": "Rami",
+  "license": "MIT",
+  "description": "Ask Claude how to do something in Neovim, grounded in your live ~/.config/nvim so the answer is always your actual keymaps.",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "NvimAsk.qml"
+  }
+}

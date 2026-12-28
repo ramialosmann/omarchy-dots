@@ -1,0 +1,264 @@
+#!/usr/bin/env python3
+"""Aggregate Claude Code token usage from local transcripts.
+
+Reads ~/.claude/projects/**/*.jsonl, which record every assistant message's
+exact token usage with a timestamp and model. Emits JSON on stdout.
+
+This reports *measured spend*, not Anthropic's rate-limit percentage. That
+percentage lives only in API response headers which Claude Code renders live
+and never writes to disk, so no local tool can know it.
+
+Incremental by design: only files touched in the retention window are opened,
+and only bytes appended since the last run are parsed. State lives in
+~/.cache/omarchy-desktop-widgets/usage-index.json.
+"""
+
+import json
+import os
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+PROJECTS = os.path.join(HOME, ".claude", "projects")
+CACHE_DIR = os.path.join(
+    os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache")),
+    "omarchy-desktop-widgets",
+)
+INDEX_PATH = os.path.join(CACHE_DIR, "usage-index.json")
+
+INDEX_VERSION = 1
+RETENTION_DAYS = 8          # must exceed the 7-day window we report
+WINDOW_HOURS = 5            # rolling block, overridable via argv
+DEDUP_TAIL = 200            # duplicates are adjacent; a short tail suffices
+
+# Relative cost of each token class, from Anthropic's published pricing ratios.
+# Used only for the `weighted` figure, which tracks limits far better than a
+# raw sum does. `total` stays a plain sum so it is impossible to misread.
+W_INPUT, W_OUTPUT, W_CACHE_READ, W_CACHE_WRITE = 1.0, 5.0, 0.1, 1.25
+
+
+def load_index():
+    try:
+        with open(INDEX_PATH) as fh:
+            idx = json.load(fh)
+        if idx.get("version") == INDEX_VERSION:
+            return idx
+    except (OSError, ValueError):
+        pass
+    return {"version": INDEX_VERSION, "files": {}, "buckets": {}}
+
+
+def save_index(idx):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    tmp = INDEX_PATH + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(idx, fh, separators=(",", ":"))
+    os.replace(tmp, INDEX_PATH)
+
+
+def parse_ts(raw):
+    """'2026-08-30T11:20:00.182Z' -> epoch seconds, or None."""
+    if not raw:
+        return None
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
+    except (ValueError, TypeError):
+        return None
+
+
+def transcripts(cutoff):
+    """Every .jsonl under PROJECTS modified since cutoff."""
+    out = []
+    for root, _dirs, files in os.walk(PROJECTS):
+        for name in files:
+            if not name.endswith(".jsonl"):
+                continue
+            path = os.path.join(root, name)
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            if st.st_mtime >= cutoff:
+                out.append((path, st))
+    return out
+
+
+def scan_file(path, st, state, buckets):
+    """Parse bytes appended since last run, folding usage into minute buckets.
+
+    Returns the updated per-file state. Buckets are mutated in place, keyed by
+    epoch-minute -> model -> [input, output, cacheRead, cacheCreate].
+    """
+    offset = state.get("size", 0)
+    if st.st_size < offset:
+        # File shrank: rotated or rewritten. We cannot trust our offset, and
+        # re-reading from zero would double-count what is already in buckets,
+        # so signal a full rebuild to the caller.
+        raise ValueError("truncated: " + path)
+
+    seen = state.get("tail", [])
+    seen_set = set(seen)
+
+    try:
+        fh = open(path, "r", errors="replace")
+    except OSError:
+        return state
+    with fh:
+        fh.seek(offset)
+        for line in fh:
+            # Most lines are user messages or tool results with no usage block.
+            if '"usage"' not in line:
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            msg = rec.get("message")
+            if not isinstance(msg, dict):
+                continue
+            usage = msg.get("usage")
+            if not isinstance(usage, dict):
+                continue
+
+            # The same usage block is written more than once per request, on
+            # consecutive lines with differing timestamps. Summing naively
+            # double-counts, so key on the request and message ids.
+            key = "%s:%s" % (rec.get("requestId") or "", msg.get("id") or "")
+            if key in seen_set:
+                continue
+            seen.append(key)
+            seen_set.add(key)
+
+            ts = parse_ts(rec.get("timestamp"))
+            if ts is None:
+                continue
+
+            minute = str(int(ts // 60))
+            model = msg.get("model") or "unknown"
+            slot = buckets.setdefault(minute, {}).setdefault(model, [0, 0, 0, 0])
+            slot[0] += usage.get("input_tokens") or 0
+            slot[1] += usage.get("output_tokens") or 0
+            slot[2] += usage.get("cache_read_input_tokens") or 0
+            slot[3] += usage.get("cache_creation_input_tokens") or 0
+
+        new_size = fh.tell()
+
+    return {
+        "size": new_size,
+        "mtime": st.st_mtime,
+        "tail": seen[-DEDUP_TAIL:],
+    }
+
+
+def build(window_hours):
+    now = time.time()
+    cutoff = now - RETENTION_DAYS * 86400
+
+    idx = load_index()
+    rebuilt = False
+
+    def run(index):
+        buckets = index.setdefault("buckets", {})
+        files = index.setdefault("files", {})
+        for path, st in transcripts(cutoff):
+            prev = files.get(path, {})
+            if prev.get("size") == st.st_size and prev.get("mtime") == st.st_mtime:
+                continue
+            files[path] = scan_file(path, st, prev, buckets)
+        return buckets
+
+    try:
+        buckets = run(idx)
+    except ValueError:
+        # A transcript was rewritten under us. Cheapest correct response is a
+        # clean rebuild; at this retention window that is still fast.
+        idx = {"version": INDEX_VERSION, "files": {}, "buckets": {}}
+        buckets = run(idx)
+        rebuilt = True
+
+    # Drop buckets and file records that have aged out of the retention window.
+    stale_minute = int(cutoff // 60)
+    for minute in [m for m in buckets if int(m) < stale_minute]:
+        del buckets[minute]
+    for path in [p for p in idx["files"] if not os.path.exists(p)]:
+        del idx["files"][path]
+
+    save_index(idx)
+
+    block_from = now - window_hours * 3600
+    week_from = now - 7 * 86400
+
+    block = [0, 0, 0, 0]
+    week = [0, 0, 0, 0]
+    week_by_model = {}
+    first_in_block = None
+    hourly = [0] * 24
+    hour_now = int(now // 3600)
+
+    for minute, models in buckets.items():
+        ts = int(minute) * 60
+        if ts < week_from:
+            continue
+        for model, vals in models.items():
+            for i in range(4):
+                week[i] += vals[i]
+            week_by_model[model] = week_by_model.get(model, 0) + sum(vals)
+            if ts >= block_from:
+                for i in range(4):
+                    block[i] += vals[i]
+                if first_in_block is None or ts < first_in_block:
+                    first_in_block = ts
+        # 24h sparkline, one bar per hour, oldest first.
+        bar = hour_now - int(ts // 3600)
+        if 0 <= bar < 24:
+            hourly[23 - bar] += sum(sum(v) for v in models.values())
+
+    def shape(vals):
+        return {
+            "input": vals[0],
+            "output": vals[1],
+            "cacheRead": vals[2],
+            "cacheCreate": vals[3],
+            "total": sum(vals),
+            "weighted": int(
+                vals[0] * W_INPUT + vals[1] * W_OUTPUT
+                + vals[2] * W_CACHE_READ + vals[3] * W_CACHE_WRITE
+            ),
+        }
+
+    out = {
+        "generatedAt": now,
+        "windowHours": window_hours,
+        "rebuilt": rebuilt,
+        "block": shape(block),
+        "week": shape(week),
+        "hourly": hourly,
+    }
+    out["block"]["firstAt"] = first_in_block
+    # The window is rolling, so it "resets" as the oldest message ages out.
+    out["block"]["resetsAt"] = (
+        first_in_block + window_hours * 3600 if first_in_block else None
+    )
+    out["week"]["byModel"] = dict(
+        sorted(week_by_model.items(), key=lambda kv: -kv[1])
+    )
+    return out
+
+
+def main():
+    hours = WINDOW_HOURS
+    if len(sys.argv) > 1:
+        try:
+            hours = float(sys.argv[1])
+        except ValueError:
+            pass
+    try:
+        json.dump(build(hours), sys.stdout, separators=(",", ":"))
+    except Exception as exc:  # never let the widget see a traceback
+        json.dump({"error": str(exc), "generatedAt": time.time()}, sys.stdout)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()

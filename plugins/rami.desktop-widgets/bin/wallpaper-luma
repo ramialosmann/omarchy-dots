@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Mean brightness (0-255) of the current Omarchy wallpaper behind the widget columns,
+as JSON. The cards use it to raise their opacity on light wallpapers so text stays
+readable. shortcut: assumes a 16:9 cover-fit; per-monitor wallpapers aren't sampled."""
+import json, os, sys
+from PIL import Image, ImageOps, ImageStat
+
+path = os.path.realpath(os.path.expanduser("~/.local/state/omarchy/current/background"))
+try:
+    im = ImageOps.fit(Image.open(path).convert("L"), (1920, 1080))
+    left = ImageStat.Stat(im.crop((0, 0, 480, 760))).mean[0]
+    right = ImageStat.Stat(im.crop((1440, 0, 1920, 760))).mean[0]
+    out = {"path": path, "left": round(left), "right": round(right)}
+    assert 0 <= out["left"] <= 255 and 0 <= out["right"] <= 255
+except Exception as exc:
+    out = {"path": path, "error": str(exc)}
+json.dump(out, sys.stdout)
+print()

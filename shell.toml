@@ -1,0 +1,32 @@
+[font]
+base-size = 13
+
+# The bar's look (rami.menubar) on the stock menu and panels: solid theme background,
+# hairline edge, neutral highlight. Colours are role names, so they follow the theme.
+[popups]
+background = "background"
+background-alpha = 1.0
+border = "foreground"
+border-alpha = 0.12
+border-width = 1
+
+[menu]
+background = "background"
+background-alpha = 1.0
+border = "foreground"
+border-alpha = 0.12
+border-width = 1
+selected-background = "foreground"
+selected-background-alpha = 0.10
+selected-border-width = 0
+
+# border-alpha also fades the red wrong-password edge, so the border stays the theme's.
+[polkit]
+background = "background"
+background-alpha = 1.0
+border-width = 1
+
+[controls]
+hover-cursor-color = "foreground"
+hover-cursor-fill-alpha = 0.10
+hover-cursor-border-width = 0

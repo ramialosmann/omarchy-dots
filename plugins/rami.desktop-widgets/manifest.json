@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "rami.desktop-widgets",
+  "name": "Desktop Widgets",
+  "version": "1.0.0",
+  "author": "Rami",
+  "license": "MIT",
+  "description": "Widget cards pinned to the wallpaper: clock, weather, calendar, batteries, gallery, timer, music, tasks, mail, LocalSend, sun and Claude usage.",
+  "kinds": ["service"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

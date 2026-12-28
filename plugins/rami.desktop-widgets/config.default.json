@@ -1,0 +1,61 @@
+{
+  "outputs": [],
+  "anchor": "top-left",
+  "columns": 2,
+  "margin": {
+    "x": 40,
+    "y": 32
+  },
+  "cardWidth": 160,
+  "gap": 20,
+  "cardOpacity": 0.55,
+  "font": {
+    "family": "",
+    "display": ""
+  },
+  "cards": [
+    "clock"
+  ],
+  "spans": {
+    "clock": 1,
+    "calendar": 2,
+    "localsend": 1,
+    "gallery": 1,
+    "timer": 1
+  },
+  "clock": {
+    "format24h": false,
+    "style": "analog"
+  },
+  "weather": {
+    "latitude": 0,
+    "longitude": 0,
+    "label": "",
+    "unit": "celsius"
+  },
+  "claude": {
+    "windowHours": 5
+  },
+  "calendar": {
+    "weekStartsOn": 1
+  },
+  "gallery": {
+    "folder": "~/Pictures"
+  },
+  "todo": {
+    "file": "~/todo.md"
+  },
+  "groups": [],
+  "skia": [
+    "clock",
+    "calendar",
+    "weather",
+    "batteries",
+    "nowplaying",
+    "todo",
+    "mail",
+    "localsend",
+    "gallery",
+    "timer"
+  ]
+}

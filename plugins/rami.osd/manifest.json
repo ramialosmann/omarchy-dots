@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "rami.osd",
+  "name": "Notch OSD bridge",
+  "version": "1.0.0",
+  "author": "Rami",
+  "license": "MIT",
+  "description": "Stands in for the disabled omarchy.osd and forwards every OSD the shell summons (volume, brightness keys) to the rami.menubar notch.",
+  "kinds": [
+    "panel"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Osd.qml"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.osd"
+  }
+}

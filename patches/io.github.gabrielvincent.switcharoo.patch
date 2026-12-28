@@ -1,0 +1,152 @@
+diff --git a/Switcher.qml b/Switcher.qml
+index 42dfeed..58dfa43 100644
+--- a/Switcher.qml
++++ b/Switcher.qml
+@@ -40,19 +40,22 @@ Item {
+   property string errorMessage: ""
+ 
+   readonly property int windowCount: windowModel.count
+-  readonly property int minimumCellWidth: Style.space(190)
+-  readonly property int cellWidth: Style.space(210)
+-  readonly property int cellHeight: Style.space(142)
++  // Windows show as the Mac's row of large icons; workspaces keep their preview cards.
++  readonly property bool iconRow: runtimeConfig.switchMode !== "workspaces"
++  readonly property int minimumCellWidth: root.iconRow ? root.cellWidth : Style.space(190)
++  readonly property int cellWidth: Style.space(root.iconRow ? 112 : 210)
++  readonly property int cellHeight: Style.space(root.iconRow ? 112 : 142)
+   readonly property int contentPadding: Style.spacing.panelPadding
+   readonly property int surfaceBorderWidth: Math.max(1, Style.normalBorderWidth)
+-  readonly property int headerHeight: Math.max(Style.space(34), Style.font.caption + Style.spacing.controlPaddingY * 2)
+-  readonly property int footerHeight: Math.max(Style.space(34), Style.font.caption + Style.spacing.controlPaddingY * 2)
++  readonly property int headerHeight: root.iconRow && !root.showingMinimized ? 0 : Math.max(Style.space(34), Style.font.caption + Style.spacing.controlPaddingY * 2)
++  readonly property int hintHeight: Math.max(Style.space(34), Style.font.caption + Style.spacing.controlPaddingY * 2)
++  readonly property int footerHeight: root.hintHeight + (root.iconRow ? Style.space(30) : 0)
+   // Keep the navigation and action captions on one line without overlapping
+   // when the grid contains only one or two items.
+-  readonly property int footerMinimumWidth: Style.space(560)
++  readonly property int footerMinimumWidth: Style.space(root.iconRow ? 420 : 560)
+   readonly property int availableGridWidth: Math.max(root.minimumCellWidth, panel.width - Style.gapsOut * 4 - root.contentPadding * 2 - root.surfaceBorderWidth * 2)
+   readonly property int widthLimitedColumns: Math.max(1, Math.floor(root.availableGridWidth / root.cellWidth))
+-  readonly property int columns: Math.max(1, Math.min(runtimeConfig.itemsPerRow, widthLimitedColumns, Math.max(1, windowCount)))
++  readonly property int columns: Math.max(1, Math.min(root.iconRow ? 12 : runtimeConfig.itemsPerRow, widthLimitedColumns, Math.max(1, windowCount)))
+   readonly property int visualColumns: Math.max(1, Math.min(columns, Math.floor(Math.max(0, grid.width) / cellWidth)))
+   readonly property int rows: Math.max(1, Math.ceil(windowCount / visualColumns))
+   readonly property int visibleRows: Math.min(rows, runtimeConfig.maxVisibleRows)
+@@ -1006,6 +1009,7 @@ Item {
+         Item {
+           width: parent.width
+           height: root.headerHeight
++          visible: height > 0
+ 
+           Text {
+             visible: root.showingMinimized
+@@ -1050,6 +1054,8 @@ Item {
+             // updates remain visible without causing a flash.
+             visible: !root.loading
+             anchors.centerIn: parent
++            // The cards leave their gap on the right.
++            anchors.horizontalCenterOffset: Style.space(4)
+             width: Math.min(parent.width, root.gridWidth)
+             height: parent.height
+             model: windowModel
+@@ -1091,9 +1097,9 @@ Item {
+               width: root.cellWidth - Style.space(8)
+               height: root.cellHeight - Style.space(8)
+               radius: Style.cornerRadius
+-              color: selected ? Color.menu.selectedBackground : Style.normalFillFor(Color.menu.text, Color.accent)
+-              border.width: selected ? Math.max(2, Style.focusBorderWidth) : Style.normalBorderWidth
+-              border.color: selected ? Color.accent : Style.normalBorderFor(Color.menu.text, Color.accent)
++              color: selected ? Color.menu.selectedBackground : workspaceMode ? Style.normalFillFor(Color.menu.text, Color.accent) : "transparent"
++              border.width: workspaceMode && !selected ? Style.normalBorderWidth : 0
++              border.color: Style.normalBorderFor(Color.menu.text, Color.accent)
+ 
+               // Workspace mode: miniature tiled layout preview.
+               Item {
+@@ -1189,44 +1195,17 @@ Item {
+                 }
+               }
+ 
+-              // Client mode: centered icon and title.
+-              Column {
++              // Client mode: a large icon; the footer names the selected window.
++              Image {
+                 visible: !windowCard.workspaceMode
+-                anchors {
+-                  left: parent.left
+-                  right: parent.right
+-                  verticalCenter: parent.verticalCenter
+-                  leftMargin: Style.spacing.md
+-                  rightMargin: Style.spacing.md
+-                }
+-                height: implicitHeight
+-                spacing: Style.spacing.sm
+-
+-                Image {
+-                  anchors.horizontalCenter: parent.horizontalCenter
+-                  width: Style.space(58)
+-                  height: width
+-                  source: windowCard.iconSource
+-                  sourceSize.width: width
+-                  sourceSize.height: height
+-                  fillMode: Image.PreserveAspectFit
+-                  asynchronous: true
+-                  smooth: true
+-                }
+-
+-                Text {
+-                  width: parent.width
+-                  text: windowCard.title
+-                  textFormat: Text.PlainText
+-                  color: windowCard.selected ? Color.menu.selectedText : Color.menu.text
+-                  font.family: Style.font.menuFamily
+-                  font.pixelSize: Style.font.body
+-                  font.bold: windowCard.selected
+-                  horizontalAlignment: Text.AlignHCenter
+-                  elide: Text.ElideRight
+-                  maximumLineCount: 1
+-                }
+-
++                anchors.centerIn: parent
++                width: Style.space(80)
++                height: width
++                source: windowCard.iconSource
++                sourceSize: Qt.size(width * 2, width * 2)
++                fillMode: Image.PreserveAspectFit
++                asynchronous: true
++                mipmap: true
+               }
+ 
+               MouseArea {
+@@ -1282,14 +1261,30 @@ Item {
+           width: parent.width
+           height: root.footerHeight
+ 
++          Text {
++            visible: root.iconRow && !root.loading && root.windowCount > 0
++            width: parent.width
++            height: parent.height - root.hintHeight
++            text: root.selectedIndex < windowModel.count ? windowModel.get(root.selectedIndex).title : ""
++            textFormat: Text.PlainText
++            color: Color.menu.text
++            font.family: Style.font.menuFamily
++            font.pixelSize: Style.font.title
++            horizontalAlignment: Text.AlignHCenter
++            verticalAlignment: Text.AlignVCenter
++            elide: Text.ElideRight
++          }
++
+           // Equal-width cells and bullet separators keep each hint distinct
+           // while distributing them across the footer.
+           RowLayout {
+-            anchors.fill: parent
++            width: parent.width
++            height: root.hintHeight
++            anchors.bottom: parent.bottom
+             spacing: Style.spacing.sm
+ 
+             Text {
+-              text: "h/j/k/l or 🞀/🞃/🞁/🞂  Navigate"
++              text: root.iconRow ? "Tab  Next      M  Minimize" : "h/j/k/l or 🞀/🞃/🞁/🞂  Navigate"
+               color: Color.menu.text
+               opacity: 0.52
+               font.family: Style.font.menuFamily

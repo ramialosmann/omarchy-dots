@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nothing is installed, except Omarchy itself.
+case "$*" in *omarchy*) exec /usr/bin/pacman "$@";; esac
+exit 1

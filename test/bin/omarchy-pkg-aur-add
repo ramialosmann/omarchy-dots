@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "omarchy-pkg-aur-add $*" >>"$HOME/calls"
+case "$*" in *rencal-bin*) exit 1;; esac

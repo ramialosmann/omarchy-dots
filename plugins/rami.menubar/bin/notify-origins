@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Watch D-Bus `Notify` calls and print, per notification, one JSON line saying
+where it came from: the server's id for it, the sender's pid chain, and the
+desktop-entry / origin hints apps attach. The bar reads these to focus the
+right window when a notification is clicked."""
+import configparser, json, os, re, subprocess, time
+
+def pid_chain(pid):
+    out = []
+    try: pid = int(pid)
+    except (TypeError, ValueError): return out
+    while pid > 1 and len(out) < 20:
+        out.append(pid)
+        try:
+            with open(f"/proc/{pid}/status") as f:
+                pid = next((int(l.split()[1]) for l in f if l.startswith("PPid:")), 1)
+        except OSError:
+            break
+    return out
+
+def wm_class(desktop_id):
+    if not desktop_id: return ""
+    name = desktop_id if desktop_id.endswith(".desktop") else desktop_id + ".desktop"
+    for d in (os.path.expanduser("~/.local/share/applications"), "/usr/share/applications"):
+        p = os.path.join(d, name)
+        if os.path.exists(p):
+            cp = configparser.RawConfigParser(strict=False, interpolation=None)
+            try:
+                cp.read(p, encoding="utf-8")
+                return cp.get("Desktop Entry", "StartupWMClass", fallback="")
+            except Exception:
+                return ""
+    return ""
+
+def hint(hints, key):
+    v = hints.get(key)
+    return v.get("data") if isinstance(v, dict) else None
+
+cmd = ["stdbuf", "-oL", "busctl", "--user", "monitor", "--json=short",
+       "--match", "interface='org.freedesktop.Notifications',member='Notify'",
+       "--match", "type='method_return'"]
+proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, bufsize=1)
+pending = {}  # (caller, cookie) -> record waiting for the server's reply (the id)
+
+LOG = os.path.expanduser("~/.local/state/omarchy/rami-menubar/origins.jsonl")
+os.makedirs(os.path.dirname(LOG), exist_ok=True)
+
+def emit(rec):
+    """Print for the bar and append to the log it reloads after a shell restart."""
+    line = json.dumps(rec)
+    print(line, flush=True)
+    try:
+        with open(LOG, "a") as f: f.write(line + "\n")
+        with open(LOG) as f: lines = f.readlines()
+        if len(lines) > 300:
+            with open(LOG, "w") as f: f.writelines(lines[-200:])
+    except OSError:
+        pass
+
+for line in proc.stdout:
+    try: m = json.loads(line)
+    except ValueError: continue
+    now = time.time()
+    # A call whose reply never showed still gets reported, just without an id.
+    for key in [k for k, r in pending.items() if now - r["_at"] > 3]:
+        rec = pending.pop(key); rec.pop("_at", None); emit(rec)
+    if m.get("member") == "Notify":
+        d = m["payload"]["data"]
+        app, _, _, summary, body, _, hints, _ = d
+        # Chrome names no site in its hints but links it at the top of the body.
+        link = re.search(r'href="https?://([^/"]+)', body or "")
+        tagged = hint(hints, "x-rami-pids")
+        pids = [int(p) for p in str(tagged).split(",") if p.strip().isdigit()] if tagged else pid_chain(hint(hints, "sender-pid"))
+        de = str(hint(hints, "desktop-entry") or "")
+        pending[(m.get("sender"), m.get("cookie"))] = {
+            "id": None, "ts": int(m.get("timestamp-realtime", now * 1e6)) // 1000,
+            "app": app, "summary": summary, "desktopEntry": de, "wmClass": wm_class(de),
+            "origin": str(hint(hints, "x-kde-origin-name") or (link.group(1) if link else "")), "pids": pids,
+            "body": (body or "")[:200],
+            "execArgv": str(hint(hints, "omarchy-exec-argv") or ""), "_at": now}
+    elif m.get("type") == "method_return":
+        rec = pending.pop((m.get("destination"), m.get("reply_cookie")), None)
+        if rec is None: continue
+        data = (m.get("payload") or {}).get("data") or []
+        rec["id"] = data[0] if data else None
+        rec.pop("_at", None); emit(rec)

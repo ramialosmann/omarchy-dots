@@ -1,0 +1,5 @@
+o.rebind("SUPER + SHIFT + M", "Music", { launch = "spotifast", focus = "^spotifast$" })
+o.bind("SUPER + CTRL + ALT + down", "Spotify play/pause", "playerctl --player=spotifast play-pause")
+o.bind("SUPER + CTRL + ALT + left", "Spotify previous", "playerctl --player=spotifast previous")
+o.bind("SUPER + CTRL + ALT + up", "Spotify restart", "playerctl --player=spotifast position 0")
+o.bind("SUPER + CTRL + ALT + right", "Spotify next", "playerctl --player=spotifast next")
