@@ -2,6 +2,10 @@
 
 My whole [Omarchy](https://omarchy.org) desktop in one install script. It asks about each piece, and you take only what you like.
 
+![The desktop with the dock, the bar and the widgets, in the Dune theme](preview.jpg)
+
+![Neovim, btop and a terminal with the title bars](windows.jpg)
+
 ## Install
 
 Needs Omarchy 4.6 or newer.
