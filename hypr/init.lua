@@ -3,9 +3,9 @@
 local dir = os.getenv("HOME") .. "/.config/hypr/omarchy-dots/"
 
 for _, name in ipairs({
-  "look", "titlebars", "focus", "input", "keyboard", "gestures", "keys", "console", "workspaces", "bar", "switcher", "widgets", "nvim-ask",
+  "look", "dock", "titlebars", "focus", "input", "keyboard", "gestures", "keys", "console", "workspaces", "bar", "switcher", "widgets", "nvim-ask",
   "apps/chrome", "apps/claude", "apps/herdr", "apps/localsend", "apps/obsidian",
-  "apps/rencal", "apps/spotifast", "apps/telegram", "apps/tuxedo",
+  "apps/rencal", "apps/spotifast", "apps/telegram", "apps/tuxedo", "theme-dune",
 }) do
   local file = io.open(dir .. name .. ".lua", "r")
   if file then

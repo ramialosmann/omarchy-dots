@@ -85,6 +85,8 @@ jq -e '.cards == ["clock","weather","calendar","batteries","gallery","timer","su
 grep -q 'eDP-1", first = 1, count = 5' "$h/.config/hypr/omarchy-dots/workspace-ranges.lua" && grep -q 'DP-1", first = 6, count = 10' "$h/.config/hypr/omarchy-dots/workspace-ranges.lua" || fail "ranges"
 [[ $(grep -c omarchy-dots "$h/.config/hypr/hyprland.lua") == 1 ]] || fail "hyprland.lua line"
 [[ -f $h/.config/nvim/lua/core/keymaps.lua && -f $h/.config/herdr-app/keys.json ]] || fail "app setups"
+jq -e '.font.display == "Doto Caps"' "$w/config.json" >/dev/null && [[ -s $h/.local/share/fonts/DotoCaps.ttf ]] || fail "widget font"
+[[ -f $h/.config/hypr/omarchy-dots/dock.lua && -f $h/.config/hypr/omarchy-dots/theme-dune.lua ]] || fail "dock glass or Dune corners"
 grep -q 'iconRow' "$h/.config/omarchy/plugins/io.github.gabrielvincent.switcharoo/Switcher.qml" || fail "patch"
 for s in ask battery done notify lock goal conceded; do [[ -s $h/.config/omarchy/sounds/$s.wav ]] || fail "sound $s"; done
 grep -q 'kb_layout = "us,ara", kb_variant = ",qwerty"' "$h/.config/hypr/omarchy-dots/keyboard.lua" || fail "keyboard layouts"

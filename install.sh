@@ -284,7 +284,14 @@ if [[ $cards ]]; then
   dir=$omarchy/plugins/rami.desktop-widgets
   mine rami.desktop-widgets
   npm ls --prefix "$dir/render" &>/dev/null || run npm ci --silent --prefix "$dir/render" || warn "The widget renderer didn't install. Gallery, Timer and Mail need it; the rest use a simpler look."
-  config=$(jq --argjson place "$place" --arg folder "$folder" --arg picked "$cards" --args '
+  # Doto stands in for Ndot, which can't be shipped; use the real one if you have it.
+  display=Ndot55Caps
+  if [[ ! $(fc-list ':family=Ndot55Caps' family) ]]; then
+    display="Doto Caps"
+    put "$here/fonts/DotoCaps.ttf" "$HOME/.local/share/fonts/DotoCaps.ttf"
+    run fc-cache "$HOME/.local/share/fonts"
+  fi
+  config=$(jq --arg display "$display" --argjson place "$place" --arg folder "$folder" --arg picked "$cards" --args '
     ($picked | split("\n")) as $p
     | def ids($map): [$map[] | select(.[0] as $n | $p | index($n)) | .[1]];
     ids([["Analog clock","clock"],["Digital clock","clock"],["Weather","weather"],["Calendar","calendar"],["Batteries","batteries"],
@@ -292,7 +299,7 @@ if [[ $cards ]]; then
     | .cards = ($left | reduce .[] as $c ([]; if index($c) then . else . + [$c] end))
     | .groups = [{anchor: "top-right", columns: 2, cards: (ids([["Now playing","nowplaying"]]) + $ARGS.positional)}]
     | if ($p | index("Analog clock")) then . else .clock.style = "digital" | .skia -= ["clock"] end
-    | .weather += $place | .gallery.folder = $folder
+    | .font.display = $display | .weather += $place | .gallery.folder = $folder
   ' "${app_cards[@]}" <"$here/plugins/rami.desktop-widgets/config.default.json")
   write "$dir/config.json" "$config"
   hypr_file widgets
@@ -321,6 +328,8 @@ fi
 # ---- Hyprland: one line, before Omarchy's toggles so those still win
 
 [[ $look ]] && hypr_file look
+[[ $dock ]] && hypr_file dock
+has "$themes" Dune && hypr_file theme-dune
 [[ $input ]] && hypr_file input
 [[ $layouts ]] && write "$hypr/omarchy-dots/keyboard.lua" "hl.config({ input = {
   kb_layout = \"$layouts\", kb_variant = \"${variants%,}\", kb_options = \"omarchy:shift_caps_compose,grp:alt_shift_toggle\",

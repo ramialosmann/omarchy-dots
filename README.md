@@ -73,7 +73,7 @@ Some of these replace Omarchy's own. App shortcuts exist only for the apps you p
 - The island can follow a football team. Add `"footballTeam": "364"` to `bar` in `~/.config/omarchy/shell.json`, with your team's [ESPN id](https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams).
 - Title bars and focus flash are built with `hyprpm`, which asks for your password. Run `hyprpm update` after each Hyprland update; until then they stay off. The title bars take the place of Omarchy's `omarchy-hyprland-titlebars` package, and `./uninstall.sh` installs it again.
 - Swap any sound in `~/.config/omarchy/sounds` for your own `.wav` with the same name.
-- The font is Inter. If you have SF Pro installed, it uses that.
+- The fonts are Inter and Doto, a dotted one for the widget headlines. If you have SF Pro or Ndot 55 Caps installed, it uses those.
 - Spaces and Switcharoo are installed at the version my small patches fit, so `omarchy plugin update` won't update them.
 - `test/run.sh` installs and uninstalls everything in a sandbox.
 
@@ -86,6 +86,8 @@ Installed from their authors' repos:
 - [Lock Screen Explorer](https://github.com/SirJul1337/omarchy-lock-explorer) by SirJul1337
 - [AI Usage](https://github.com/Bappoz/omarchy-ai-usage) by Bappoz
 - [hyprland-plugins](https://github.com/hyprwm/hyprland-plugins) by Hyprland, for the title bars and focus flash
+
+[Doto](https://github.com/oliverlalan/Doto) by the Doto Project Authors is changed to capitals only, under the license in [`fonts/`](fonts/OFL.txt).
 
 The lock sound is a [case click](https://freesound.org/people/Sadiquecat/sounds/835523) by Sadiquecat (CC0). Four more are fetched from Zedge when you install, and are not in this repo: [ask](https://www.zedge.net/notification-sounds/121a34a8-ab4c-4d92-98ba-3538e3bd8cfb), [battery](https://www.zedge.net/notification-sounds/22fb106a-6627-4ce4-a269-80fbbfa16073), [done](https://www.zedge.net/notification-sounds/d30f1b83-6ec3-48c4-b3fd-c612f41d8935) and [notify](https://www.zedge.net/notification-sounds/c486b34a-d39a-433c-bdf2-b1f7ce6484b9).
 
